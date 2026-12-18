@@ -8,38 +8,75 @@ public class ConnectionProfile
     public string DisplayName { get; set; } = "";
     public ConnectionType Type { get; set; }
     public string AdapterName { get; set; } = "";
+    // 0 = unlimited
     public long MonthlyLimitMB { get; set; } = 10240;
     public bool IsEnabled { get; set; } = true;
     public bool IsBlocked { get; set; } = false;
+    public int Priority { get; set; } = 99;              // 낮을수록 높은 우선순위
+    public int? CustomWarning1Percent { get; set; }       // null = 전역 설정 사용
+    public int? CustomWarning2Percent { get; set; }       // null = 전역 설정 사용
+    public bool AutoBlockOnLimit { get; set; } = true;   // 100% 도달 시 자동 차단
 
-    // Key: "yyyy-MM", Value: bytes
+    // Key: "yyyy-MM", Value: bytes tracked by this app
     public Dictionary<string, long> MonthlyUsageBytes { get; set; } = new();
+
+    // Key: "yyyy-MM-dd", Value: bytes per day
+    public Dictionary<string, long> DailyUsageBytes { get; set; } = new();
+
+    // Key: "yyyy-MM", Value: MB entered manually (past usage before app installation)
+    public Dictionary<string, long> PastUsageMBByMonth { get; set; } = new();
+
+    public bool IsUnlimited => MonthlyLimitMB <= 0;
 
     public long GetCurrentMonthUsageBytes()
     {
         var key = DateTime.Now.ToString("yyyy-MM");
-        return MonthlyUsageBytes.TryGetValue(key, out var val) ? val : 0;
+        var tracked = MonthlyUsageBytes.TryGetValue(key, out var val) ? val : 0;
+        var past = PastUsageMBByMonth.TryGetValue(key, out var pastMB) ? pastMB * 1024L * 1024L : 0;
+        return tracked + past;
     }
 
     public void AddUsageBytes(long bytes)
     {
-        var key = DateTime.Now.ToString("yyyy-MM");
-        MonthlyUsageBytes.TryAdd(key, 0);
-        MonthlyUsageBytes[key] += bytes;
+        var monthKey = DateTime.Now.ToString("yyyy-MM");
+        MonthlyUsageBytes.TryAdd(monthKey, 0);
+        MonthlyUsageBytes[monthKey] += bytes;
+
+        var dayKey = DateTime.Now.ToString("yyyy-MM-dd");
+        DailyUsageBytes.TryAdd(dayKey, 0);
+        DailyUsageBytes[dayKey] += bytes;
     }
 
     public double GetUsagePercent()
     {
-        if (MonthlyLimitMB <= 0) return 0;
+        if (IsUnlimited) return 0;
         return (double)GetCurrentMonthUsageBytes() / (MonthlyLimitMB * 1024L * 1024L) * 100.0;
     }
 
     public string GetUsageText()
     {
+        double usedGB = GetCurrentMonthUsageBytes() / 1024.0 / 1024.0 / 1024.0;
         double usedMB = GetCurrentMonthUsageBytes() / 1024.0 / 1024.0;
-        double limitMB = MonthlyLimitMB;
-        return usedMB >= 1024
-            ? $"{usedMB / 1024:F2} GB / {limitMB / 1024:F1} GB"
-            : $"{usedMB:F0} MB / {limitMB / 1024:F1} GB";
+
+        if (IsUnlimited)
+            return usedGB >= 1 ? $"{usedGB:F2} GB / 무제한" : $"{usedMB:F0} MB / 무제한";
+
+        double limitGB = MonthlyLimitMB / 1024.0;
+        return usedGB >= 1
+            ? $"{usedGB:F2} GB / {limitGB:F1} GB"
+            : $"{usedMB:F0} MB / {limitGB:F1} GB";
+    }
+
+    // 이번 달 과거 사용량(MB)
+    public long GetCurrentMonthPastUsageMB()
+    {
+        var key = DateTime.Now.ToString("yyyy-MM");
+        return PastUsageMBByMonth.TryGetValue(key, out var v) ? v : 0;
+    }
+
+    public void SetCurrentMonthPastUsageMB(long mb)
+    {
+        var key = DateTime.Now.ToString("yyyy-MM");
+        PastUsageMBByMonth[key] = mb;
     }
 }

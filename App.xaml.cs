@@ -29,11 +29,13 @@ public partial class App : Application
 
         _monitor.ThresholdReached += OnThresholdReached;
         _monitor.LimitExceeded += OnLimitExceeded;
+        _monitor.MonthChanged += OnMonthChanged;
         _watcher.UsbDeviceConnected += OnUsbDeviceConnected;
         _watcher.WifiInternetStatusChanged += OnWifiInternetStatusChanged;
 
         _monitor.Start();
         _watcher.Start();
+        ApplyRouting(); // 앱 시작 시 초기 메트릭 설정
 
         InitTrayIcon();
 
@@ -113,6 +115,14 @@ public partial class App : Application
         });
     }
 
+    private void OnMonthChanged()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _dashboard?.RefreshUI();
+        });
+    }
+
     private void OnLimitExceeded(ConnectionProfile profile)
     {
         Dispatcher.Invoke(() =>
@@ -141,12 +151,15 @@ public partial class App : Application
 
             if (popup.Registered)
             {
+                int nextPriority = _data.Profiles.Count > 0
+                    ? _data.Profiles.Max(p => p.Priority) + 1 : 1;
                 var profile = new ConnectionProfile
                 {
                     DisplayName = popup.ChosenDisplayName,
                     AdapterName = adapterName,
                     Type = ConnectionType.USB,
-                    MonthlyLimitMB = 10240
+                    MonthlyLimitMB = 10240,
+                    Priority = nextPriority
                 };
                 _data.Profiles.Add(profile);
                 _storage.Save(_data);
@@ -157,44 +170,64 @@ public partial class App : Application
         });
     }
 
+    // 우선순위 기반 메트릭 적용 (외부에서도 호출 가능)
+    public void ApplyRouting()
+    {
+        var sorted = _data.Profiles
+            .Where(p => p.IsEnabled && !p.IsBlocked)
+            .OrderBy(p => p.Priority)
+            .ToList();
+
+        // 비활성/차단된 프로필은 메트릭 9999
+        foreach (var p in _data.Profiles.Where(p => !p.IsEnabled || p.IsBlocked))
+            ConnectionWatcherService.SetAdapterMetric(p.AdapterName, 9999);
+
+        // 활성 프로필: P1=10, P2=100, P3=200 ...
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            int metric = i == 0 ? 10 : 100 + i * 100;
+            ConnectionWatcherService.SetAdapterMetric(sorted[i].AdapterName, metric);
+        }
+
+        var primary = sorted.FirstOrDefault();
+        if (primary != null)
+            _dashboard?.SetActiveAdapter(primary.DisplayName);
+    }
+
     private void OnWifiInternetStatusChanged(bool isOk)
     {
         Dispatcher.Invoke(() =>
         {
             _dashboard?.SetInternetStatus(isOk);
 
+            var sorted = _data.Profiles
+                .Where(p => p.IsEnabled && !p.IsBlocked)
+                .OrderBy(p => p.Priority)
+                .ToList();
+
             if (!isOk)
             {
-                // WiFi 인터넷 끊김 → USB로 전환 (메트릭 조정)
-                var wifiProfiles = _data.Profiles.Where(p => p.Type == ConnectionType.WiFi && !p.IsBlocked);
-                var usbProfiles = _data.Profiles.Where(p => p.Type == ConnectionType.USB && !p.IsBlocked);
+                // 우선순위 1번 인터넷 실패 → 다음 순위로 전환
+                for (int i = 0; i < sorted.Count; i++)
+                {
+                    int metric = i == 0 ? 9999 : (i == 1 ? 10 : 100 + i * 100);
+                    ConnectionWatcherService.SetAdapterMetric(sorted[i].AdapterName, metric);
+                }
 
-                foreach (var w in wifiProfiles)
-                    ConnectionWatcherService.SetAdapterMetric(w.AdapterName, 9999);
-                foreach (var u in usbProfiles)
-                    ConnectionWatcherService.SetAdapterMetric(u.AdapterName, 10);
-
-                var usbName = usbProfiles.FirstOrDefault()?.DisplayName ?? "USB";
-                _dashboard?.SetActiveAdapter(usbName + " (USB 대체)");
-
-                _trayIcon?.ShowBalloonTip(
-                    "DataLimiter",
-                    $"WiFi 인터넷 끊김 → {usbName}(USB)로 전환",
-                    BalloonIcon.Info);
+                var fallback = sorted.Count > 1 ? sorted[1] : null;
+                if (fallback != null)
+                {
+                    _dashboard?.SetActiveAdapter(fallback.DisplayName + " (대체)");
+                    _trayIcon?.ShowBalloonTip(
+                        "DataLimiter",
+                        $"P1 인터넷 끊김 → {fallback.DisplayName}(P2)으로 전환",
+                        BalloonIcon.Info);
+                }
             }
             else
             {
-                // WiFi 복구 → 우선순위 복원
-                var wifiProfiles = _data.Profiles.Where(p => p.Type == ConnectionType.WiFi && !p.IsBlocked);
-                var usbProfiles = _data.Profiles.Where(p => p.Type == ConnectionType.USB && !p.IsBlocked);
-
-                foreach (var w in wifiProfiles)
-                    ConnectionWatcherService.SetAdapterMetric(w.AdapterName, 10);
-                foreach (var u in usbProfiles)
-                    ConnectionWatcherService.SetAdapterMetric(u.AdapterName, 9999);
-
-                var wifiName = wifiProfiles.FirstOrDefault()?.DisplayName ?? "WiFi";
-                _dashboard?.SetActiveAdapter(wifiName);
+                // 복구 → 우선순위 기반 메트릭 재적용
+                ApplyRouting();
             }
         });
     }

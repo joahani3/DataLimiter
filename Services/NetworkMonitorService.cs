@@ -10,11 +10,13 @@ public class NetworkMonitorService : IDisposable
     private AppData _data;
     private readonly System.Timers.Timer _timer;
     private readonly Dictionary<string, long> _lastBytes = new();
-    private readonly Dictionary<string, long> _currentSpeed = new(); // bytes/sec
+    private readonly Dictionary<string, long> _currentSpeed = new();
     private DateTime _lastSave = DateTime.Now;
+    private string _currentMonth = DateTime.Now.ToString("yyyy-MM");
 
     public event Action<ConnectionProfile, int>? ThresholdReached;
     public event Action<ConnectionProfile>? LimitExceeded;
+    public event Action? MonthChanged;
 
     public NetworkMonitorService(DataStorageService storage, AppData data)
     {
@@ -55,6 +57,14 @@ public class NetworkMonitorService : IDisposable
 
     private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
+        // 월 변경 감지
+        var nowMonth = DateTime.Now.ToString("yyyy-MM");
+        if (nowMonth != _currentMonth)
+        {
+            _currentMonth = nowMonth;
+            OnMonthChanged();
+        }
+
         foreach (var iface in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (iface.OperationalStatus != OperationalStatus.Up) continue;
@@ -70,7 +80,6 @@ public class NetworkMonitorService : IDisposable
 
                     if (delta > 0)
                     {
-                        // 마지막 사용일 기록
                         _data.Settings.AdapterLastUsed[iface.Name] = DateTime.Now.ToString("yyyy-MM-dd");
 
                         var profile = _data.Profiles.FirstOrDefault(
@@ -80,7 +89,8 @@ public class NetworkMonitorService : IDisposable
                             var prevPct = (int)profile.GetUsagePercent();
                             profile.AddUsageBytes(delta);
                             var newPct = (int)profile.GetUsagePercent();
-                            CheckThresholds(profile, prevPct, newPct);
+                            if (!profile.IsUnlimited)
+                                CheckThresholds(profile, prevPct, newPct);
                         }
                     }
                 }
@@ -96,15 +106,30 @@ public class NetworkMonitorService : IDisposable
         }
     }
 
+    private void OnMonthChanged()
+    {
+        // 새 달 시작 시 차단 해제
+        foreach (var profile in _data.Profiles)
+            profile.IsBlocked = false;
+
+        _storage.Save(_data);
+        MonthChanged?.Invoke();
+    }
+
     private void CheckThresholds(ConnectionProfile profile, int prev, int current)
     {
-        int[] thresholds = { _data.Settings.Warning1Percent, _data.Settings.Warning2Percent, 100 };
+        var w1 = profile.CustomWarning1Percent ?? _data.Settings.Warning1Percent;
+        var w2 = profile.CustomWarning2Percent ?? _data.Settings.Warning2Percent;
+        int[] thresholds = { w1, w2, 100 };
         foreach (var t in thresholds)
         {
             if (prev < t && current >= t)
             {
                 if (t >= 100)
-                    LimitExceeded?.Invoke(profile);
+                {
+                    if (profile.AutoBlockOnLimit)
+                        LimitExceeded?.Invoke(profile);
+                }
                 else
                     ThresholdReached?.Invoke(profile, t);
             }

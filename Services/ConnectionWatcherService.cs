@@ -76,8 +76,19 @@ public class ConnectionWatcherService : IDisposable
         }
     }
 
+    private static bool IsVirtualAdapter(string desc)
+    {
+        var d = desc.ToLowerInvariant();
+        return d.Contains("native wifi") || d.Contains("qos packet") ||
+               d.Contains("wfp") || d.Contains("wi-fi direct") ||
+               d.Contains("hosted network") || d.Contains("filter driver") ||
+               d.Contains("virtual") || d.Contains("loopback") ||
+               d.Contains("miniport") || d.Contains("multiplexor");
+    }
+
     private static bool IsUsbTethering(NetworkInterface iface)
     {
+        if (IsVirtualAdapter(iface.Description)) return false;
         var desc = iface.Description.ToLowerInvariant();
         return desc.Contains("rndis") || desc.Contains("android") ||
                desc.Contains("gadget") || desc.Contains("iphone") ||
@@ -112,9 +123,10 @@ public class ConnectionWatcherService : IDisposable
 
     private static bool IsUsbTetheringByDesc(string desc)
     {
+        if (IsVirtualAdapter(desc)) return false;
         var d = desc.ToLowerInvariant();
         return d.Contains("rndis") || d.Contains("android") || d.Contains("gadget") ||
-               d.Contains("iphone") || d.Contains("usb ethernet");
+               d.Contains("iphone") || d.Contains("samsung") || d.Contains("usb ethernet");
     }
 
     private async Task CheckWifiInternetAsync()

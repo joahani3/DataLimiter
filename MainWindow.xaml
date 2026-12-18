@@ -5,17 +5,18 @@
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" MinWidth="500" MinHeight="400">
-    <Border Background="#0F0F1A" CornerRadius="12" BorderBrush="#2D2D4E" BorderThickness="1">
+    <Border Background="#1E1E32" CornerRadius="12" BorderBrush="#4A4A80" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="52"/>
+                <RowDefinition Height="38"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="52"/>
             </Grid.RowDefinitions>
 
             <!-- Title bar -->
-            <Border Grid.Row="0" Background="#0A0A14" CornerRadius="12,12,0,0"
+            <Border Grid.Row="0" Background="#16162A" CornerRadius="12,12,0,0"
                     MouseLeftButtonDown="TitleBar_MouseDown">
                 <Grid Margin="20,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -34,7 +35,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <!-- 설정 버튼 -->
                         <Button Content="설정" Click="SettingsButton_Click"
-                                Background="#1A1A2E" Foreground="#94A3B8"
+                                Background="#2A2A50" Foreground="#C0C0E8"
                                 BorderThickness="0" Padding="10,6" Margin="0,0,4,0"
                                 Cursor="Hand" FontSize="12" Height="28">
                             <Button.Style>
@@ -47,8 +48,8 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="Background" Value="#2D2D4E"/>
-                                                        <Setter Property="Foreground" Value="#E2E8F0"/>
+                                                        <Setter Property="Background" Value="#3A3A70"/>
+                                                        <Setter Property="Foreground" Value="#F0F0FF"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -142,8 +143,40 @@
                 </Grid>
             </Border>
 
+            <!-- Tab strip -->
+            <Border Grid.Row="1" Background="#12122A" Padding="16,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="TabDashboardBtn" Content="대시보드"
+                            Click="TabDashboard_Click"
+                            Background="#6D28D9" Foreground="White"
+                            BorderThickness="0" Padding="14,6" FontSize="12"
+                            Cursor="Hand" Margin="0,0,4,0">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <Button x:Name="TabStatsBtn" Content="월별 통계"
+                            Click="TabStats_Click"
+                            Background="#1E1E38" Foreground="#8888BB"
+                            BorderThickness="0" Padding="14,6" FontSize="12"
+                            Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <!-- Status bar -->
-            <Border Grid.Row="1" Background="#1A1A2E" Padding="20,12">
+            <Border x:Name="StatusBar" Grid.Row="2" Background="#252542" Padding="20,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -152,7 +185,7 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="인터넷 상태" Foreground="#475569" FontSize="11"/>
+                        <TextBlock Text="인터넷 상태" Foreground="#8888BB" FontSize="11"/>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <Ellipse x:Name="InternetDot" Width="8" Height="8" Fill="#10B981"
                                      VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -162,45 +195,51 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                        <TextBlock Text="활성 연결" Foreground="#475569" FontSize="11"/>
+                        <TextBlock Text="활성 연결" Foreground="#8888BB" FontSize="11"/>
                         <TextBlock x:Name="ActiveAdapterText" Text="-"
-                                   Foreground="#E2E8F0" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                   Foreground="#F0F0FF" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right">
-                        <TextBlock Text="이번 달 총 사용량" Foreground="#475569" FontSize="11"/>
+                        <TextBlock Text="이번 달 총 사용량" Foreground="#8888BB" FontSize="11"/>
                         <TextBlock x:Name="TotalUsageText" Text="0 MB"
-                                   Foreground="#E2E8F0" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                   Foreground="#F0F0FF" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- Profile cards -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="DashboardView" Grid.Row="3" VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="ProfilesPanel" Margin="20,16,20,16">
-                    <Border x:Name="EmptyState" Background="#1A1A2E" CornerRadius="10"
+                    <Border x:Name="EmptyState" Background="#252542" CornerRadius="10"
                             Padding="40" Visibility="Visible">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="[ ]" FontSize="36" HorizontalAlignment="Center"
-                                       Foreground="#6D28D9" FontWeight="Bold"/>
-                            <TextBlock Text="등록된 연결이 없습니다" Foreground="#64748B"
+                                       Foreground="#7C3AED" FontWeight="Bold"/>
+                            <TextBlock Text="등록된 연결이 없습니다" Foreground="#9090C0"
                                        FontSize="15" HorizontalAlignment="Center" Margin="0,12,0,8"/>
                             <TextBlock Text="설정에서 WiFi 또는 USB 프로필을 추가하세요"
-                                       Foreground="#475569" FontSize="12" HorizontalAlignment="Center"/>
+                                       Foreground="#6868A0" FontSize="12" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Stats panel (월별 통계) -->
+            <ScrollViewer x:Name="StatsView" Grid.Row="3" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="StatsPanel" Margin="20,16,20,16"/>
+            </ScrollViewer>
+
             <!-- Bottom bar -->
-            <Border Grid.Row="3" Background="#0A0A14" CornerRadius="0,0,12,12">
+            <Border Grid.Row="4" Background="#16162A" CornerRadius="0,0,12,12">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="LastUpdateText" Text=""
-                               Foreground="#475569" FontSize="11" VerticalAlignment="Center"/>
+                               Foreground="#6868A0" FontSize="11" VerticalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <!-- 트레이로 최소화 -->
                         <Button Content="트레이로" Click="MinimizeButton_Click"
-                                Background="#1A1A2E" Foreground="#64748B"
+                                Background="#2A2A50" Foreground="#A0A0D0"
                                 BorderThickness="0" Padding="12,7" Margin="0,0,6,0"
                                 Cursor="Hand" FontSize="12">
                             <Button.ToolTip>창을 닫고 트레이에서 계속 실행</Button.ToolTip>
@@ -211,7 +250,7 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#2D2D4E"/>
+                                            <Setter Property="Background" Value="#3A3A70"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>

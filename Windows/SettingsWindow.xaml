@@ -103,23 +103,48 @@
                                                        FontSize="12" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
 
-                                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Grid Grid.Row="2" Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="월 한도:" Foreground="#94A3B8" FontSize="12"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <TextBox Text="{Binding LimitGB, UpdateSourceTrigger=PropertyChanged}"
+                                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Column="1"
+                                                     Text="{Binding LimitGB, UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding LimitInputVisible}"
                                                      Background="#1A1A2E" Foreground="#E2E8F0"
                                                      BorderBrush="#3D3D6B" BorderThickness="1"
-                                                     Width="60" Padding="6,4" FontSize="12"
+                                                     Width="55" Padding="5,4" FontSize="12"
                                                      VerticalAlignment="Center">
                                                 <TextBox.Resources>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="CornerRadius" Value="4"/>
-                                                    </Style>
+                                                    <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
                                                 </TextBox.Resources>
                                             </TextBox>
-                                            <TextBlock Text=" GB" Foreground="#94A3B8" FontSize="12"
-                                                       VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                        </StackPanel>
+                                            <TextBlock Grid.Column="2" Text=" GB " Foreground="#94A3B8" FontSize="12"
+                                                       Visibility="{Binding LimitInputVisible}"
+                                                       VerticalAlignment="Center"/>
+                                            <CheckBox Grid.Column="3"
+                                                      IsChecked="{Binding IsUnlimited, UpdateSourceTrigger=PropertyChanged}"
+                                                      Content="무제한" Foreground="#94A3B8" FontSize="12"
+                                                      VerticalAlignment="Center" Margin="4,0,16,0"/>
+                                            <TextBox Grid.Column="4"
+                                                     Text="{Binding PastUsageMB, UpdateSourceTrigger=PropertyChanged}"
+                                                     Background="#1A1A2E" Foreground="#E2E8F0"
+                                                     BorderBrush="#3D3D6B" BorderThickness="1"
+                                                     Width="70" Padding="5,4" FontSize="12"
+                                                     VerticalAlignment="Center" ToolTip="이번 달 앱 외 사용량 (MB)">
+                                                <TextBox.Resources>
+                                                    <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                                                </TextBox.Resources>
+                                            </TextBox>
+                                            <TextBlock Grid.Column="5" Text=" MB 과거" Foreground="#475569"
+                                                       FontSize="11" VerticalAlignment="Center"/>
+                                        </Grid>
 
                                         <Button Grid.Column="1" Grid.RowSpan="3"
                                                 Content="삭제"
@@ -150,70 +175,6 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-
-                    <!-- Add profile (WiFi / USB) -->
-                    <Border Background="#0F0F1A" CornerRadius="8" Padding="14" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="+ 프로필 추가" Foreground="#6D28D9"
-                                       FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
-
-                            <!-- 타입 선택 -->
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="160"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="연결 타입:" Foreground="#94A3B8" FontSize="12"
-                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <ComboBox x:Name="TypeCombo" Grid.Column="1" FontSize="12"
-                                          SelectionChanged="TypeCombo_SelectionChanged"/>
-                            </Grid>
-
-                            <!-- 입력 행 -->
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="60"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="NewWifiName" Tag="표시 이름"
-                                         Background="#1A1A2E" Foreground="#E2E8F0"
-                                         BorderBrush="#3D3D6B" BorderThickness="1"
-                                         Padding="8,6" FontSize="12" Margin="0,0,6,0">
-                                    <TextBox.Resources>
-                                        <Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style>
-                                    </TextBox.Resources>
-                                </TextBox>
-                                <ComboBox x:Name="WifiAdapterCombo" Grid.Column="1"
-                                          Margin="0,0,6,0" FontSize="11"/>
-                                <TextBox x:Name="NewWifiLimit" Grid.Column="2" Text="10"
-                                         Background="#1A1A2E" Foreground="#E2E8F0"
-                                         BorderBrush="#3D3D6B" BorderThickness="1"
-                                         Padding="8,6" FontSize="12" Margin="0,0,4,0"
-                                         ToolTip="월 한도 (GB)">
-                                    <TextBox.Resources>
-                                        <Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style>
-                                    </TextBox.Resources>
-                                </TextBox>
-                                <TextBlock Grid.Column="3" Text="GB" Foreground="#94A3B8"
-                                           FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Button Grid.Column="4" Content="추가" Click="AddWifi_Click"
-                                        Background="#6D28D9" Foreground="White"
-                                        BorderThickness="0" Padding="12,6" FontSize="12" Cursor="Hand">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </Grid>
-                            <TextBlock Text="표시 이름 | 어댑터 선택 | 한도(GB) | 추가" Foreground="#475569" FontSize="10" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </Border>
 
                     <!-- Adapter management -->
                     <Grid Margin="0,16,0,10">
@@ -270,22 +231,44 @@
                                                     <TextBlock Text="{Binding Description}" Foreground="#475569" FontSize="10"
                                                                TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="1"
-                                                        Content="{Binding ButtonLabel}"
-                                                        Tag="{Binding Name}"
-                                                        Click="ToggleAdapterHidden_Click"
-                                                        Background="{Binding ButtonColor}"
-                                                        Foreground="{Binding ButtonFg}"
-                                                        BorderThickness="0" Padding="10,4"
-                                                        FontSize="11" Cursor="Hand">
-                                                    <Button.Template>
-                                                        <ControlTemplate TargetType="Button">
-                                                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                            </Border>
-                                                        </ControlTemplate>
-                                                    </Button.Template>
-                                                </Button>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <!-- 프로필 만들기 -->
+                                                    <Button Content="프로필만들기"
+                                                            Tag="{Binding Name}"
+                                                            Click="CreateProfileFromAdapter_Click"
+                                                            Background="#1E3A5F" Foreground="#60A5FA"
+                                                            BorderThickness="0" Padding="8,4"
+                                                            FontSize="11" Cursor="Hand" Margin="0,0,4,0">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="Background" Value="#1D4ED8"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                    <!-- 숨기기/표시 -->
+                                                    <Button Content="{Binding ButtonLabel}"
+                                                            Tag="{Binding Name}"
+                                                            Click="ToggleAdapterHidden_Click"
+                                                            Background="{Binding ButtonColor}"
+                                                            Foreground="{Binding ButtonFg}"
+                                                            BorderThickness="0" Padding="8,4"
+                                                            FontSize="11" Cursor="Hand">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </StackPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

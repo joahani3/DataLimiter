@@ -17,6 +17,12 @@ public partial class MainWindow : Window
     private readonly NetworkMonitorService _monitor;
     private readonly DispatcherTimer _uiTimer;
 
+    private string _statsSelectedMonth = DateTime.Now.ToString("yyyy-MM");
+    private bool _statsShowMonthly = true;
+
+    static readonly string[] ProfileColors =
+        { "#8B5CF6", "#38BDF8", "#34D399", "#FBBF24", "#F87171", "#A78BFA", "#FB923C" };
+
     public MainWindow(AppData data, DataStorageService storage, NetworkMonitorService monitor)
     {
         InitializeComponent();
@@ -58,10 +64,12 @@ public partial class MainWindow : Window
         }
         EmptyState.Visibility = Visibility.Collapsed;
 
-        foreach (var profile in _data.Profiles)
+        // 우선순위 순으로 정렬
+        var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
+        foreach (var profile in sorted)
         {
             var card = BuildProfileCard(profile);
-            ProfilesPanel.Children.Insert(0, card);
+            ProfilesPanel.Children.Add(card);
         }
     }
 
@@ -97,15 +105,62 @@ public partial class MainWindow : Window
         var card = new Border
         {
             Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                isConnected ? "#1E1A2E" : "#1A1A2E")),
+                isConnected ? "#2A2050" : "#252542")),
             CornerRadius = new CornerRadius(10),
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(20),
             BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
                 profile.IsBlocked ? "#EF4444" :
-                isConnected ? "#6D28D9" : "#2D2D4E"))
+                isConnected ? "#7C3AED" : "#404070"))
         };
+
+        // 카드 메뉴 (⋮ 버튼으로 열림)
+        var menu = new ContextMenu
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A2E")),
+            BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3D3D6B")),
+            BorderThickness = new Thickness(1),
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+        var menuEdit = new MenuItem
+        {
+            Header = "✏  프로필 편집", Tag = profile.Id,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0")),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A2E"))
+        };
+        menuEdit.Click += ProfileEdit_Click;
+        menu.Items.Add(menuEdit);
+
+        // 우선순위 이동 — 메뉴 안에서 처리
+        var sortedProfilesForMenu = _data.Profiles.OrderBy(p => p.Priority).ToList();
+        var rankForMenu = sortedProfilesForMenu.IndexOf(profile) + 1;
+
+        menu.Items.Add(new Separator
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2D2D50"))
+        });
+
+        var menuUp = new MenuItem
+        {
+            Header = "▲  순위 올리기", Tag = profile.Id, IsEnabled = rankForMenu > 1,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                rankForMenu > 1 ? "#A5B4FC" : "#4A4A70")),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A2E"))
+        };
+        menuUp.Click += PriorityUp_Click;
+        menu.Items.Add(menuUp);
+
+        var menuDown = new MenuItem
+        {
+            Header = "▼  순위 내리기", Tag = profile.Id,
+            IsEnabled = rankForMenu < sortedProfilesForMenu.Count,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                rankForMenu < sortedProfilesForMenu.Count ? "#A5B4FC" : "#4A4A70")),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A2E"))
+        };
+        menuDown.Click += PriorityDown_Click;
+        menu.Items.Add(menuDown);
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -117,11 +172,30 @@ public partial class MainWindow : Window
 
         // Row 0: Header
         var header = new StackPanel { Orientation = Orientation.Horizontal };
+
+        // 우선순위 배지
+        var sortedProfiles = _data.Profiles.OrderBy(p => p.Priority).ToList();
+        var priorityRank = sortedProfiles.IndexOf(profile) + 1;
+        var priBadge = new Border
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3A3A70")),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        priBadge.Child = new TextBlock
+        {
+            Text = $"P{priorityRank}", Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A5B4FC")),
+            FontSize = 10, FontWeight = FontWeights.Bold
+        };
+        header.Children.Add(priBadge);
+
         header.Children.Add(new TextBlock { Text = typeIcon, FontSize = 20, Margin = new Thickness(0, 0, 10, 0) });
         header.Children.Add(new TextBlock
         {
             Text = profile.DisplayName,
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F0F0FF")),
             FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
         });
         var typeBadge = new Border
@@ -201,22 +275,43 @@ public partial class MainWindow : Window
         Grid.SetRow(header, 0);
         grid.Children.Add(header);
 
-        // Row 0 right: speed
-        var speedText = new TextBlock
+        // Row 0 right: speed + ⋮ 메뉴 버튼
+        var row0Right = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        row0Right.Children.Add(new TextBlock
         {
             Text = FormatSpeed(speedBytes),
             Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6D28D9")),
             FontSize = 12, FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0)
+        });
+        var menuBtn = new Button
+        {
+            Content = "⋮", Width = 24, Height = 24, FontSize = 14,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888BB")),
+            VerticalAlignment = VerticalAlignment.Center
         };
-        Grid.SetRow(speedText, 0); Grid.SetColumn(speedText, 1);
-        grid.Children.Add(speedText);
+        menuBtn.Template = CreateButtonTemplate("#2A2A50", "#3A3A70");
+        menuBtn.Click += (s, e) =>
+        {
+            menu.PlacementTarget = menuBtn;
+            menu.IsOpen = true;
+        };
+        row0Right.Children.Add(menuBtn);
+        Grid.SetRow(row0Right, 0); Grid.SetColumn(row0Right, 1);
+        grid.Children.Add(row0Right);
 
         // Row 1: Adapter name
         var adapterLabel = new TextBlock
         {
             Text = profile.AdapterName,
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#475569")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7070A0")),
             FontSize = 11, Margin = new Thickness(0, 6, 0, 10)
         };
         Grid.SetRow(adapterLabel, 1); Grid.SetColumnSpan(adapterLabel, 2);
@@ -225,7 +320,7 @@ public partial class MainWindow : Window
         // Row 2: Progress bar
         var progressBg = new Border
         {
-            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F0F1A")),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A38")),
             CornerRadius = new CornerRadius(4),
             Height = 10,
             Margin = new Thickness(0, 0, 0, 8)
@@ -267,7 +362,7 @@ public partial class MainWindow : Window
         usagePanel.Children.Add(new TextBlock
         {
             Text = profile.GetUsageText(),
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B0B0D8")),
             FontSize = 12
         });
         usagePanel.Children.Add(new TextBlock
@@ -279,22 +374,47 @@ public partial class MainWindow : Window
         Grid.SetRow(usagePanel, 3);
         grid.Children.Add(usagePanel);
 
-        // Unblock button
+        // Col 1 Row 0-3: 켜기/끄기 + 차단 해제 (▲▼ 은 ⋮ 메뉴로 이동)
+        var rightPanel = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+
+        // 켜기/끄기 토글
+        var toggleBtn = new Button
+        {
+            Content = profile.IsEnabled ? "켜짐" : "꺼짐",
+            Tag = profile.Id,
+            Width = 46, Height = 24,
+            FontSize = 10,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                profile.IsEnabled ? "#4ADE80" : "#64748B")),
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        toggleBtn.Template = CreateButtonTemplate(
+            profile.IsEnabled ? "#14532D" : "#1E293B",
+            profile.IsEnabled ? "#166534" : "#2D3748");
+        toggleBtn.Click += ToggleProfile_Click;
+        rightPanel.Children.Add(toggleBtn);
+
         if (profile.IsBlocked)
         {
             var unblockBtn = new Button
             {
-                Content = "차단 해제",
-                Tag = profile.Id,
+                Content = "차단해제", Tag = profile.Id, Margin = new Thickness(0, 4, 0, 0),
+                Width = 56, Height = 24,
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FCA5A5")),
-                FontSize = 11,
-                Cursor = System.Windows.Input.Cursors.Hand
+                FontSize = 10, Cursor = System.Windows.Input.Cursors.Hand
             };
             unblockBtn.Template = CreateButtonTemplate("#7F1D1D", "#991B1B");
             unblockBtn.Click += UnblockButton_Click;
-            Grid.SetRow(unblockBtn, 3); Grid.SetColumn(unblockBtn, 1);
-            grid.Children.Add(unblockBtn);
+            rightPanel.Children.Add(unblockBtn);
         }
+
+        Grid.SetRow(rightPanel, 0); Grid.SetColumn(rightPanel, 1); Grid.SetRowSpan(rightPanel, 4);
+        grid.Children.Add(rightPanel);
 
         card.Child = grid;
         return card;
@@ -312,6 +432,71 @@ public partial class MainWindow : Window
         border.AppendChild(cp);
         template.VisualTree = border;
         return template;
+    }
+
+    private void ProfileEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem mi && mi.Tag is string id)
+        {
+            var profile = _data.Profiles.FirstOrDefault(p => p.Id == id);
+            if (profile == null) return;
+            var win = new Windows.ProfileEditWindow(profile, _data, _storage) { Owner = this };
+            if (win.ShowDialog() == true)
+            {
+                _monitor.UpdateData(_data);
+                RefreshUI();
+            }
+        }
+    }
+
+    private void ToggleProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string id)
+        {
+            var profile = _data.Profiles.FirstOrDefault(p => p.Id == id);
+            if (profile == null) return;
+            profile.IsEnabled = !profile.IsEnabled;
+            _storage.Save(_data);
+            // 라우팅 재적용 (켜짐이면 적절한 메트릭 할당, 꺼짐이면 9999)
+            ((App)System.Windows.Application.Current).ApplyRouting();
+            RefreshUI();
+        }
+    }
+
+    private void PriorityUp_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string id)
+        {
+            EnsureUniquePriorities();
+            var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
+            var idx = sorted.FindIndex(p => p.Id == id);
+            if (idx <= 0) return;
+            (sorted[idx].Priority, sorted[idx - 1].Priority) = (sorted[idx - 1].Priority, sorted[idx].Priority);
+            _storage.Save(_data);
+            RefreshUI();
+        }
+    }
+
+    private void PriorityDown_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string id)
+        {
+            EnsureUniquePriorities();
+            var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
+            var idx = sorted.FindIndex(p => p.Id == id);
+            if (idx < 0 || idx >= sorted.Count - 1) return;
+            (sorted[idx].Priority, sorted[idx + 1].Priority) = (sorted[idx + 1].Priority, sorted[idx].Priority);
+            _storage.Save(_data);
+            RefreshUI();
+        }
+    }
+
+    private void EnsureUniquePriorities()
+    {
+        // 중복 Priority가 있으면 현재 순서 기반으로 재할당
+        var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
+        for (int i = 0; i < sorted.Count; i++)
+            sorted[i].Priority = i + 1;
     }
 
     private void UnblockButton_Click(object sender, RoutedEventArgs e)
@@ -410,4 +595,540 @@ public partial class MainWindow : Window
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshUI();
+
+    // ── 탭 전환 ──────────────────────────────────────────────────
+    private void TabDashboard_Click(object sender, RoutedEventArgs e)
+    {
+        DashboardView.Visibility = Visibility.Visible;
+        StatusBar.Visibility = Visibility.Visible;
+        StatsView.Visibility = Visibility.Collapsed;
+        TabDashboardBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6D28D9"));
+        TabDashboardBtn.Foreground = Brushes.White;
+        TabStatsBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E1E38"));
+        TabStatsBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888BB"));
+    }
+
+    private void TabStats_Click(object sender, RoutedEventArgs e)
+    {
+        DashboardView.Visibility = Visibility.Collapsed;
+        StatusBar.Visibility = Visibility.Collapsed;
+        StatsView.Visibility = Visibility.Visible;
+        TabStatsBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6D28D9"));
+        TabStatsBtn.Foreground = Brushes.White;
+        TabDashboardBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E1E38"));
+        TabDashboardBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888BB"));
+        BuildStatsPanel();
+    }
+
+    // ── 통계 패널 ─────────────────────────────────────────────────
+    private void BuildStatsPanel()
+    {
+        StatsPanel.Children.Clear();
+        var profiles = _data.Profiles;
+
+        if (profiles.Count == 0)
+        {
+            StatsPanel.Children.Add(MakeNoDataLabel("등록된 프로필이 없습니다"));
+            return;
+        }
+
+        // 서브탭
+        var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+        var monthlyBtn = MakeStatsTabBtn("📊  월별", _statsShowMonthly);
+        var dailyBtn   = MakeStatsTabBtn("📅  일별", !_statsShowMonthly);
+        monthlyBtn.Click += (s, e) => { _statsShowMonthly = true;  BuildStatsPanel(); };
+        dailyBtn.Click   += (s, e) => { _statsShowMonthly = false; BuildStatsPanel(); };
+        tabRow.Children.Add(monthlyBtn);
+        tabRow.Children.Add(dailyBtn);
+        StatsPanel.Children.Add(tabRow);
+
+        if (_statsShowMonthly) BuildMonthlyContent(profiles);
+        else                   BuildDailyContent(profiles);
+    }
+
+    private void BuildMonthlyContent(List<ConnectionProfile> profiles)
+    {
+        // 최근 12개월 수집
+        var allMonths = new HashSet<string>();
+        foreach (var p in profiles)
+            foreach (var k in p.MonthlyUsageBytes.Keys) allMonths.Add(k);
+        var months = allMonths.OrderBy(m => m).TakeLast(12).ToList();
+
+        if (months.Count == 0) { StatsPanel.Children.Add(MakeNoDataLabel("아직 월별 데이터가 없습니다")); return; }
+
+        // 범례
+        StatsPanel.Children.Add(MakeLegend(profiles));
+
+        // 바 차트
+        var series = profiles.Select((p, i) =>
+            (p.DisplayName, ProfileColors[i % ProfileColors.Length],
+             months.Select(m =>
+             {
+                 long t = p.MonthlyUsageBytes.TryGetValue(m, out var v) ? v : 0;
+                 long past = p.PastUsageMBByMonth.TryGetValue(m, out var pb) ? pb * 1024L * 1024L : 0;
+                 return (double)(t + past);
+             }).ToArray())
+        ).ToList();
+
+        var xLabels = months.Select(m =>
+        {
+            var p = m.Split('-');
+            return $"{p[0]}\n{int.Parse(p[1])}월";
+        }).ToList();
+
+        StatsPanel.Children.Add(BuildBarChart(xLabels, series, stacked: false, barW: 18));
+
+        // 요약 테이블
+        StatsPanel.Children.Add(MakeSectionTitle("월별 상세"));
+        StatsPanel.Children.Add(BuildMonthTable(months, profiles));
+    }
+
+    private void BuildDailyContent(List<ConnectionProfile> profiles)
+    {
+        // 월 선택기
+        var selDate = DateTime.ParseExact(_statsSelectedMonth, "yyyy-MM",
+            System.Globalization.CultureInfo.InvariantCulture);
+        var selectorRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        var prevBtn = MakeNavBtn("◀");
+        prevBtn.Click += (s, e) =>
+        {
+            _statsSelectedMonth = selDate.AddMonths(-1).ToString("yyyy-MM");
+            BuildStatsPanel();
+        };
+        var monthLabel = new TextBlock
+        {
+            Text = $"{selDate.Year}년 {selDate.Month}월",
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E0E0FF")),
+            FontSize = 15, FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(16, 0, 16, 0)
+        };
+        var nextBtn = MakeNavBtn("▶");
+        bool isCurrentMonth = _statsSelectedMonth == DateTime.Now.ToString("yyyy-MM");
+        nextBtn.IsEnabled = !isCurrentMonth;
+        nextBtn.Opacity = isCurrentMonth ? 0.3 : 1;
+        nextBtn.Click += (s, e) =>
+        {
+            _statsSelectedMonth = selDate.AddMonths(1).ToString("yyyy-MM");
+            BuildStatsPanel();
+        };
+        selectorRow.Children.Add(prevBtn);
+        selectorRow.Children.Add(monthLabel);
+        selectorRow.Children.Add(nextBtn);
+        StatsPanel.Children.Add(selectorRow);
+
+        // 범례
+        StatsPanel.Children.Add(MakeLegend(profiles));
+
+        // 일별 바 차트
+        int daysInMonth = DateTime.DaysInMonth(selDate.Year, selDate.Month);
+        var dayKeys = Enumerable.Range(1, daysInMonth)
+            .Select(d => $"{_statsSelectedMonth}-{d:D2}").ToList();
+        var xLabels = Enumerable.Range(1, daysInMonth)
+            .Select(d => d % 5 == 1 ? d.ToString() : "").ToList();
+
+        var series = profiles.Select((p, i) =>
+            (p.DisplayName, ProfileColors[i % ProfileColors.Length],
+             dayKeys.Select(k => (double)(p.DailyUsageBytes.TryGetValue(k, out var v) ? v : 0)).ToArray())
+        ).ToList();
+
+        bool hasData = series.Any(s => s.Item3.Any(v => v > 0));
+        if (!hasData)
+            StatsPanel.Children.Add(MakeNoDataLabel("이 달의 일별 데이터가 없습니다"));
+        else
+            StatsPanel.Children.Add(BuildBarChart(xLabels, series, stacked: true, barW: 14));
+
+        // 월 합계 요약
+        StatsPanel.Children.Add(MakeSectionTitle("프로필별 월 합계"));
+        var summaryPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        long grandTotal = 0;
+        for (int i = 0; i < profiles.Count; i++)
+        {
+            var p = profiles[i];
+            long total = dayKeys.Sum(k => p.DailyUsageBytes.TryGetValue(k, out var v) ? v : 0);
+            grandTotal += total;
+            summaryPanel.Children.Add(MakeSummaryRow(
+                p.DisplayName, total, ProfileColors[i % ProfileColors.Length]));
+        }
+        if (profiles.Count > 1)
+            summaryPanel.Children.Add(MakeSummaryRow("합계", grandTotal, "#FFFFFF"));
+        StatsPanel.Children.Add(summaryPanel);
+    }
+
+    // ── 차트 엔진 ─────────────────────────────────────────────────
+    private UIElement BuildBarChart(
+        List<string> xLabels,
+        List<(string name, string color, double[] values)> series,
+        bool stacked, double barW = 16)
+    {
+        const double chartH = 180;
+        const double leftPad = 52;
+        const double bottomPad = 36;
+        int n = xLabels.Count;
+        int ns = series.Count;
+
+        double groupW = stacked ? barW + 10 : ns * (barW + 3) + 8;
+        double totalW = leftPad + n * groupW + 20;
+
+        // 최대값
+        double maxVal = stacked
+            ? Enumerable.Range(0, n).Select(i => series.Sum(s => s.values[i])).Max()
+            : series.SelectMany(s => s.values).Max();
+        if (maxVal <= 0) maxVal = 1;
+
+        // 단위 결정
+        bool useGB = maxVal >= 500 * 1024 * 1024;
+        double unitDiv = useGB ? 1024.0 * 1024.0 * 1024.0 : 1024.0 * 1024.0;
+        string unitLabel = useGB ? "GB" : "MB";
+
+        var canvas = new System.Windows.Controls.Canvas
+        {
+            Width = totalW, Height = chartH + bottomPad,
+            Background = Brushes.Transparent
+        };
+
+        // 그리드 라인 + Y축 레이블 (5단계)
+        for (int g = 0; g <= 4; g++)
+        {
+            double ratio = g / 4.0;
+            double y = chartH * (1 - ratio);
+            double val = maxVal * ratio / unitDiv;
+
+            var line = new System.Windows.Shapes.Line
+            {
+                X1 = leftPad, X2 = totalW - 10, Y1 = y, Y2 = y,
+                Stroke = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2A2A50")),
+                StrokeThickness = g == 0 ? 1.5 : 1,
+                StrokeDashArray = g == 0 ? null : new DoubleCollection { 4, 4 }
+            };
+            System.Windows.Controls.Canvas.SetLeft(line, 0);
+            System.Windows.Controls.Canvas.SetTop(line, y);
+            canvas.Children.Add(line);
+
+            var yLabel = new TextBlock
+            {
+                Text = val >= 10 ? $"{val:F0}{unitLabel}" : $"{val:F1}{unitLabel}",
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#5A5A88")),
+                FontSize = 9
+            };
+            System.Windows.Controls.Canvas.SetLeft(yLabel, 0);
+            System.Windows.Controls.Canvas.SetTop(yLabel, y - 8);
+            canvas.Children.Add(yLabel);
+        }
+
+        // 바 그리기
+        for (int i = 0; i < n; i++)
+        {
+            double groupX = leftPad + i * groupW;
+
+            if (stacked)
+            {
+                double stackTop = chartH;
+                for (int s = 0; s < ns; s++)
+                {
+                    double bh = Math.Max(0, series[s].values[i] / maxVal * chartH);
+                    if (bh < 1) continue;
+                    var rect = new System.Windows.Shapes.Rectangle
+                    {
+                        Width = barW, Height = bh, RadiusX = 2, RadiusY = 2,
+                        Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(series[s].color))
+                    };
+                    System.Windows.Controls.Canvas.SetLeft(rect, groupX + 5);
+                    System.Windows.Controls.Canvas.SetTop(rect, stackTop - bh);
+                    canvas.Children.Add(rect);
+
+                    // 값 레이블 (5MB 이상만)
+                    if (bh > 14 && series[s].values[i] / unitDiv >= 0.5)
+                    {
+                        double v = series[s].values[i] / unitDiv;
+                        var vLabel = new TextBlock
+                        {
+                            Text = $"{v:F0}",
+                            Foreground = Brushes.White, FontSize = 8,
+                            HorizontalAlignment = HorizontalAlignment.Center
+                        };
+                        System.Windows.Controls.Canvas.SetLeft(vLabel, groupX + 4);
+                        System.Windows.Controls.Canvas.SetTop(vLabel, stackTop - bh + 2);
+                        canvas.Children.Add(vLabel);
+                    }
+                    stackTop -= bh;
+                }
+            }
+            else
+            {
+                for (int s = 0; s < ns; s++)
+                {
+                    double bh = Math.Max(0, series[s].values[i] / maxVal * chartH);
+                    if (bh < 1) continue;
+                    var rect = new System.Windows.Shapes.Rectangle
+                    {
+                        Width = barW, Height = bh, RadiusX = 2, RadiusY = 2,
+                        Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(series[s].color))
+                    };
+                    double bx = groupX + s * (barW + 3);
+                    System.Windows.Controls.Canvas.SetLeft(rect, bx);
+                    System.Windows.Controls.Canvas.SetTop(rect, chartH - bh);
+                    canvas.Children.Add(rect);
+
+                    // 바 위 값
+                    if (bh > 18)
+                    {
+                        double v = series[s].values[i] / unitDiv;
+                        var vLabel = new TextBlock
+                        {
+                            Text = v >= 10 ? $"{v:F0}" : $"{v:F1}",
+                            Foreground = Brushes.White, FontSize = 8
+                        };
+                        System.Windows.Controls.Canvas.SetLeft(vLabel, bx);
+                        System.Windows.Controls.Canvas.SetTop(vLabel, chartH - bh - 12);
+                        canvas.Children.Add(vLabel);
+                    }
+                }
+            }
+
+            // X축 레이블
+            if (!string.IsNullOrEmpty(xLabels[i]))
+            {
+                var xLabel = new TextBlock
+                {
+                    Text = xLabels[i],
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7070A0")),
+                    FontSize = 9, TextAlignment = TextAlignment.Center,
+                    Width = groupW
+                };
+                System.Windows.Controls.Canvas.SetLeft(xLabel, groupX);
+                System.Windows.Controls.Canvas.SetTop(xLabel, chartH + 4);
+                canvas.Children.Add(xLabel);
+            }
+        }
+
+        return new Border
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#111126")),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8),
+            Margin = new Thickness(0, 0, 0, 14),
+            Child = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                Content = canvas,
+                Height = chartH + bottomPad + 2
+            }
+        };
+    }
+
+    // ── 월별 테이블 ───────────────────────────────────────────────
+    private UIElement BuildMonthTable(List<string> months, List<ConnectionProfile> profiles)
+    {
+        var container = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+
+        // 헤더
+        var hdr = MakeTableRow(isHeader: true);
+        AddTableCell(hdr, "월", 0, "#8888BB", isHeader: true);
+        for (int i = 0; i < profiles.Count; i++)
+            AddTableCell(hdr, profiles[i].DisplayName, i + 1, ProfileColors[i % ProfileColors.Length], isHeader: true);
+        AddTableCell(hdr, "합계", profiles.Count + 1, "#FFFFFF", isHeader: true);
+        container.Children.Add(new Border
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#16162A")),
+            CornerRadius = new CornerRadius(6, 6, 0, 0),
+            Padding = new Thickness(12, 8, 12, 8),
+            Child = hdr
+        });
+
+        bool alt = false;
+        foreach (var month in months.OrderByDescending(m => m))
+        {
+            var row = MakeTableRow(isHeader: false);
+            var parts = month.Split('-');
+            bool isCurr = month == DateTime.Now.ToString("yyyy-MM");
+            string mLabel = $"{parts[0]}년 {int.Parse(parts[1])}월";
+            AddTableCell(row, mLabel, 0, isCurr ? "#A0C8FF" : "#C0C0E8", false);
+
+            long rowTotal = 0;
+            for (int i = 0; i < profiles.Count; i++)
+            {
+                long t = profiles[i].MonthlyUsageBytes.TryGetValue(month, out var v) ? v : 0;
+                long past = profiles[i].PastUsageMBByMonth.TryGetValue(month, out var pb) ? pb * 1024L * 1024L : 0;
+                long total = t + past;
+                rowTotal += total;
+                string val = FmtBytes(total);
+                AddTableCell(row, val, i + 1, total == 0 ? "#3A3A60" : "#E0E0FF", false);
+            }
+            AddTableCell(row, FmtBytes(rowTotal), profiles.Count + 1, "#9B72F0", false, bold: true);
+
+            container.Children.Add(new Border
+            {
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(alt ? "#1A1A30" : "#1E1E38")),
+                Padding = new Thickness(12, 7, 12, 7),
+                Margin = new Thickness(0, 1, 0, 0),
+                Child = row
+            });
+            alt = !alt;
+        }
+
+        container.Children.Add(new Border
+        {
+            Height = 6,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A30")),
+            CornerRadius = new CornerRadius(0, 0, 6, 6)
+        });
+        return container;
+    }
+
+    private static Grid MakeTableRow(bool isHeader)
+    {
+        var g = new Grid();
+        // Will add columns dynamically via AddTableCell
+        return g;
+    }
+
+    private static void AddTableCell(Grid grid, string text, int col, string color,
+        bool isHeader, bool bold = false)
+    {
+        while (grid.ColumnDefinitions.Count <= col)
+            grid.ColumnDefinitions.Add(col == 0
+                ? new ColumnDefinition { Width = new GridLength(120) }
+                : new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var tb = new TextBlock
+        {
+            Text = text,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)),
+            FontSize = isHeader ? 11 : 12,
+            FontWeight = (isHeader || bold) ? FontWeights.SemiBold : FontWeights.Normal,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = col == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right
+        };
+        Grid.SetColumn(tb, col);
+        grid.Children.Add(tb);
+    }
+
+    // ── UI 헬퍼 ──────────────────────────────────────────────────
+    private UIElement MakeLegend(List<ConnectionProfile> profiles)
+    {
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        for (int i = 0; i < profiles.Count; i++)
+        {
+            var dot = new Border
+            {
+                Width = 10, Height = 10,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                    ProfileColors[i % ProfileColors.Length])),
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var lbl = new TextBlock
+            {
+                Text = profiles[i].DisplayName,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B0B0D8")),
+                FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 14, 0)
+            };
+            row.Children.Add(dot);
+            row.Children.Add(lbl);
+        }
+        return row;
+    }
+
+    private UIElement MakeSummaryRow(string name, long bytes, string color)
+    {
+        var g = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var nameBlock = new TextBlock
+        {
+            Text = name,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B0B0D8")),
+            FontSize = 12
+        };
+        var valBlock = new TextBlock
+        {
+            Text = FmtBytes(bytes),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)),
+            FontSize = 12, FontWeight = FontWeights.SemiBold
+        };
+        Grid.SetColumn(valBlock, 1);
+        g.Children.Add(nameBlock);
+        g.Children.Add(valBlock);
+        return new Border
+        {
+            Padding = new Thickness(12, 6, 12, 6),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A30")),
+            CornerRadius = new CornerRadius(6),
+            Margin = new Thickness(0, 2, 0, 0),
+            Child = g
+        };
+    }
+
+    private Button MakeStatsTabBtn(string text, bool active)
+    {
+        var btn = new Button
+        {
+            Content = text,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                active ? "#6D28D9" : "#1E1E38")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                active ? "#FFFFFF" : "#7070A0")),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(16, 7, 16, 7),
+            FontSize = 12, Cursor = System.Windows.Input.Cursors.Hand,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        btn.Template = CreateButtonTemplate(
+            active ? "#6D28D9" : "#1E1E38",
+            active ? "#5B21B6" : "#2A2A50");
+        return btn;
+    }
+
+    private Button MakeNavBtn(string text)
+    {
+        var btn = new Button
+        {
+            Content = text, Width = 30, Height = 30,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2A2A50")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A0A0D0")),
+            BorderThickness = new Thickness(0), FontSize = 14,
+            Cursor = System.Windows.Input.Cursors.Hand
+        };
+        btn.Template = CreateButtonTemplate("#2A2A50", "#3A3A70");
+        return btn;
+    }
+
+    private static UIElement MakeSectionTitle(string text)
+        => new TextBlock
+        {
+            Text = text,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7070A0")),
+            FontSize = 11, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 4, 0, 6)
+        };
+
+    private static UIElement MakeNoDataLabel(string text)
+        => new TextBlock
+        {
+            Text = text,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4A4A70")),
+            FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 40, 0, 0)
+        };
+
+    private static string FmtBytes(long bytes)
+    {
+        double gb = bytes / (1024.0 * 1024.0 * 1024.0);
+        double mb = bytes / (1024.0 * 1024.0);
+        return gb >= 1 ? $"{gb:F2} GB" : $"{mb:F0} MB";
+    }
 }

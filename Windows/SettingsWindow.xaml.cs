@@ -10,18 +10,37 @@ namespace DataLimiter.Windows;
 public class ProfileViewModel : INotifyPropertyChanged
 {
     private double _limitGB;
+    private bool _isUnlimited;
+    private long _pastUsageMB;
 
     public string Id { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string AdapterName { get; set; } = "";
     public ConnectionType Type { get; set; }
     public Dictionary<string, long> MonthlyUsageBytes { get; set; } = new();
+    public Dictionary<string, long> PastUsageMBByMonth { get; set; } = new();
+    public int Priority { get; set; } = 99;
 
     public double LimitGB
     {
         get => _limitGB;
         set { _limitGB = value; OnPropertyChanged(nameof(LimitGB)); }
     }
+
+    public bool IsUnlimited
+    {
+        get => _isUnlimited;
+        set { _isUnlimited = value; OnPropertyChanged(nameof(IsUnlimited)); OnPropertyChanged(nameof(LimitInputVisible)); }
+    }
+
+    public long PastUsageMB
+    {
+        get => _pastUsageMB;
+        set { _pastUsageMB = value; OnPropertyChanged(nameof(PastUsageMB)); }
+    }
+
+    public System.Windows.Visibility LimitInputVisible =>
+        IsUnlimited ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 
     public string TypeIcon => Type == ConnectionType.WiFi ? "📶" : "📱";
     public string TypeText => Type == ConnectionType.WiFi ? "WiFi" : "USB";
@@ -54,22 +73,21 @@ public partial class SettingsWindow : Window
 
     private void LoadUI()
     {
-        _profileVMs = _data.Profiles.Select(p => new ProfileViewModel
+        _profileVMs = _data.Profiles.OrderBy(p => p.Priority).Select(p => new ProfileViewModel
         {
             Id = p.Id,
             DisplayName = p.DisplayName,
             AdapterName = p.AdapterName,
             Type = p.Type,
-            LimitGB = p.MonthlyLimitMB / 1024.0,
-            MonthlyUsageBytes = p.MonthlyUsageBytes
+            Priority = p.Priority,
+            LimitGB = p.IsUnlimited ? 10 : p.MonthlyLimitMB / 1024.0,
+            IsUnlimited = p.IsUnlimited,
+            PastUsageMB = p.GetCurrentMonthPastUsageMB(),
+            MonthlyUsageBytes = p.MonthlyUsageBytes,
+            PastUsageMBByMonth = p.PastUsageMBByMonth
         }).ToList();
         ProfileList.ItemsSource = _profileVMs;
 
-        // 타입 콤보
-        TypeCombo.ItemsSource = new[] { "WiFi", "USB 테더링" };
-        TypeCombo.SelectedIndex = 0;
-
-        RefreshAdapterList();
         RefreshAdapterManageList();
 
         StartupCheck.IsChecked = _data.Settings.StartWithWindows;
@@ -110,7 +128,8 @@ public partial class SettingsWindow : Window
     {
         var allInterfaces = NetworkInterface.GetAllNetworkInterfaces();
         IEnumerable<NetworkInterface> filtered = _adapterTabIsWifi
-            ? allInterfaces.Where(i => i.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
+            ? allInterfaces.Where(i => i.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
+                                    && !IsVirtualAdapter(i.Description))
             : allInterfaces.Where(i => (i.NetworkInterfaceType == NetworkInterfaceType.Ethernet
                                      || i.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
                                     && !IsVirtualAdapter(i.Description));
@@ -159,68 +178,43 @@ public partial class SettingsWindow : Window
                 _data.Settings.HiddenAdapters.Add(name);
 
             RefreshAdapterManageList();
-            RefreshAdapterList(); // 추가 콤보박스도 갱신
         }
     }
 
-    private void TypeCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-        => RefreshAdapterList();
-
-    private void RefreshAdapterList()
+    private void CreateProfileFromAdapter_Click(object sender, RoutedEventArgs e)
     {
-        var allInterfaces = NetworkInterface.GetAllNetworkInterfaces();
-        List<AdapterItem> adapters;
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string adapterName) return;
 
-        var hidden = _data.Settings.HiddenAdapters;
-
-        if (TypeCombo.SelectedIndex == 0) // WiFi
+        // 이미 프로필이 있는지 확인
+        if (_profileVMs.Any(v => v.AdapterName == adapterName))
         {
-            adapters = allInterfaces
-                .Where(i => i.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
-                .Where(i => !hidden.Contains(i.Name))
-                .Select(i => new AdapterItem(i.Name, i.Description, ConnectionType.WiFi))
-                .OrderBy(a => a.Name).ToList();
-        }
-        else // USB 테더링
-        {
-            adapters = allInterfaces
-                .Where(i => i.NetworkInterfaceType == NetworkInterfaceType.Ethernet
-                         || i.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
-                .Where(i => !IsVirtualAdapter(i.Description))
-                .Where(i => !hidden.Contains(i.Name))
-                .Select(i => new AdapterItem(i.Name, i.Description, ConnectionType.USB))
-                .OrderBy(a => a.Name).ToList();
+            MessageBox.Show($"'{adapterName}' 어댑터는 이미 프로필이 있습니다.", "알림");
+            return;
         }
 
-        WifiAdapterCombo.DisplayMemberPath = "Display";
-        WifiAdapterCombo.SelectedValuePath = "Name";
-        WifiAdapterCombo.ItemsSource = adapters;
-        if (adapters.Count > 0) WifiAdapterCombo.SelectedIndex = 0;
-    }
+        // 어댑터 타입 판단
+        var iface = NetworkInterface.GetAllNetworkInterfaces()
+            .FirstOrDefault(i => i.Name == adapterName);
+        var connType = iface?.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
+            ? ConnectionType.WiFi : ConnectionType.USB;
 
-    private void AddWifi_Click(object sender, RoutedEventArgs e)
-    {
-        var name = NewWifiName.Text.Trim();
-        var selectedAdapter = WifiAdapterCombo.SelectedItem as AdapterItem;
-        var adapter = selectedAdapter?.Name ?? "";
-        if (string.IsNullOrEmpty(adapter)) { MessageBox.Show("어댑터를 선택하세요."); return; }
-
-        if (!double.TryParse(NewWifiLimit.Text, out var limitGB) || limitGB <= 0)
-        { MessageBox.Show("올바른 한도(GB)를 입력하세요."); return; }
-
-        var connType = TypeCombo.SelectedIndex == 0 ? ConnectionType.WiFi : ConnectionType.USB;
+        int nextPriority = _profileVMs.Count > 0 ? _profileVMs.Max(v => v.Priority) + 1 : 1;
         var vm = new ProfileViewModel
         {
             Id = Guid.NewGuid().ToString(),
-            DisplayName = string.IsNullOrEmpty(name) ? adapter : name,
-            AdapterName = adapter,
+            DisplayName = adapterName,
+            AdapterName = adapterName,
             Type = connType,
-            LimitGB = limitGB
+            Priority = nextPriority,
+            LimitGB = 10,
+            IsUnlimited = false,
+            PastUsageMB = 0
         };
         _profileVMs.Add(vm);
         ProfileList.ItemsSource = null;
         ProfileList.ItemsSource = _profileVMs;
-        NewWifiName.Clear();
+
+        MessageBox.Show($"'{adapterName}' 프로필이 추가됐습니다.\n저장 버튼을 눌러 적용하세요.", "프로필 추가");
     }
 
     private void DeleteProfile_Click(object sender, RoutedEventArgs e)
@@ -273,9 +267,13 @@ public partial class SettingsWindow : Window
             profile.DisplayName = vm.DisplayName;
             profile.AdapterName = vm.AdapterName;
             profile.Type = vm.Type;
-            profile.MonthlyLimitMB = (long)(vm.LimitGB * 1024);
+            profile.Priority = vm.Priority;
+            profile.MonthlyLimitMB = vm.IsUnlimited ? 0 : (long)(vm.LimitGB * 1024);
+            profile.SetCurrentMonthPastUsageMB(vm.PastUsageMB);
             if (vm.MonthlyUsageBytes.Count > 0 && profile.MonthlyUsageBytes.Count == 0)
                 profile.MonthlyUsageBytes = vm.MonthlyUsageBytes;
+            if (vm.PastUsageMBByMonth.Count > 0)
+                profile.PastUsageMBByMonth = vm.PastUsageMBByMonth;
             return profile;
         }).ToList();
 
@@ -308,7 +306,9 @@ public partial class SettingsWindow : Window
         return d.Contains("virtual") || d.Contains("hyper-v") || d.Contains("vmware") ||
                d.Contains("loopback") || d.Contains("bluetooth") || d.Contains("vpn") ||
                d.Contains("miniport") || d.Contains("tunneling") || d.Contains("isatap") ||
-               d.Contains("teredo") || d.Contains("6to4");
+               d.Contains("teredo") || d.Contains("6to4") || d.Contains("hosted network") ||
+               d.Contains("wi-fi direct") || d.Contains("wfp") || d.Contains("direct virtual") ||
+               d.Contains("qos") || d.Contains("native wifi filter") || d.Contains("filter driver");
     }
 }
 
@@ -341,17 +341,3 @@ public class AdapterManageItem
     public int SortOrder => IsConnected ? 0 : !string.IsNullOrEmpty(LastUsedDate) ? 1 : 2;
 }
 
-public class AdapterItem
-{
-    public string Name { get; }
-    public string Description { get; }
-    public ConnectionType Type { get; }
-    public string Display => $"{Name}  ({Description})";
-
-    public AdapterItem(string name, string description, ConnectionType type)
-    {
-        Name = name;
-        Description = description;
-        Type = type;
-    }
-}
