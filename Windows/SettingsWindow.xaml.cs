@@ -167,8 +167,7 @@ public partial class SettingsWindow : Window
     {
         var sameAdapter = _profileVMs.Where(v => v.AdapterName == adapterName).ToList();
         if (!isWifi) return sameAdapter.FirstOrDefault();
-        return sameAdapter.FirstOrDefault(v => !string.IsNullOrEmpty(v.Ssid) && v.Ssid == ssid)
-               ?? sameAdapter.FirstOrDefault(v => string.IsNullOrEmpty(v.Ssid));
+        return sameAdapter.FirstOrDefault(v => !string.IsNullOrEmpty(v.Ssid) && v.Ssid == ssid);
     }
 
     private static HashSet<string> GetConnectedAdapterNames()

@@ -96,8 +96,9 @@ public partial class MainWindow : Window
         var speedBytes = _monitor.GetCurrentSpeedBytes(profile.AdapterName);
         var connectedAdapters = GetConnectedAdapterNames();
         var isConnected = connectedAdapters.Contains(profile.AdapterName) && !profile.IsBlocked
-            && (profile.Type != ConnectionType.WiFi || string.IsNullOrEmpty(profile.Ssid)
-                || WifiSsidService.GetSsid(profile.AdapterName) == profile.Ssid);
+            && (profile.Type != ConnectionType.WiFi
+                || (!string.IsNullOrEmpty(profile.Ssid)
+                    && WifiSsidService.GetSsid(profile.AdapterName) == profile.Ssid));
 
         var barColor = pct >= 100 ? "#EF4444" : pct >= 90 ? "#F59E0B" : pct >= 80 ? "#F97316" : "#6D28D9";
         var typeColor = profile.Type == ConnectionType.WiFi ? "#1D4ED8" : "#065F46";

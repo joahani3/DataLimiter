@@ -29,10 +29,25 @@ public class NetworkMonitorService : IDisposable
     public void Start()
     {
         InitializeLastBytes();
+        MigrateLegacyWifiProfiles();
         _timer.Start();
     }
 
     public void Stop() => _timer.Stop();
+
+    // SSID 도입 이전에 만든 WiFi 프로필(Ssid 비어 있음)을 현재 접속 SSID에 연결
+    private void MigrateLegacyWifiProfiles()
+    {
+        bool changed = false;
+        foreach (var p in _data.Profiles.Where(p => p.Type == ConnectionType.WiFi && string.IsNullOrEmpty(p.Ssid)))
+        {
+            var ssid = WifiSsidService.GetSsid(p.AdapterName);
+            if (string.IsNullOrEmpty(ssid)) continue;
+            p.Ssid = ssid;
+            changed = true;
+        }
+        if (changed) _storage.Save(_data);
+    }
 
     public void UpdateData(AppData data) => _data = data;
 
@@ -84,12 +99,8 @@ public class NetworkMonitorService : IDisposable
 
                         var ssid = iface.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
                             ? WifiSsidService.GetSsid(iface.Name) : "";
-                        // SSID가 정확히 일치하는 프로필 우선, 없으면 SSID 미지정 프로필
-                        var candidates = _data.Profiles
-                            .Where(p => p.IsEnabled && !p.IsBlocked && p.Matches(iface.Name, ssid))
-                            .ToList();
-                        var profile = candidates.FirstOrDefault(p => !string.IsNullOrEmpty(p.Ssid))
-                                      ?? candidates.FirstOrDefault();
+                        var profile = _data.Profiles.FirstOrDefault(
+                            p => p.IsEnabled && !p.IsBlocked && p.Matches(iface.Name, ssid));
                         if (profile != null)
                         {
                             var prevPct = (int)profile.GetUsagePercent();
