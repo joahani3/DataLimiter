@@ -155,6 +155,28 @@ public class ConnectionWatcherService : IDisposable
         RunNetsh($"interface ip set interface \"{adapterName}\" metric={metric}");
     }
 
+    // 프로필 단위 차단: SSID 지정 WiFi는 해당 SSID만 차단(어댑터는 유지), 그 외는 어댑터 비활성화
+    public static void BlockProfile(ConnectionProfile p)
+    {
+        if (IsSsidProfile(p))
+        {
+            RunNetsh($"wlan add filter permission=block ssid=\"{p.Ssid}\" networktype=infrastructure");
+            if (WifiSsidService.GetSsid(p.AdapterName) == p.Ssid)
+                RunNetsh($"wlan disconnect interface=\"{p.AdapterName}\"");
+        }
+        else SetAdapterEnabled(p.AdapterName, false);
+    }
+
+    public static void UnblockProfile(ConnectionProfile p)
+    {
+        if (IsSsidProfile(p))
+            RunNetsh($"wlan delete filter permission=block ssid=\"{p.Ssid}\" networktype=infrastructure");
+        else SetAdapterEnabled(p.AdapterName, true);
+    }
+
+    private static bool IsSsidProfile(ConnectionProfile p)
+        => p.Type == ConnectionType.WiFi && !string.IsNullOrEmpty(p.Ssid);
+
     public static void SetAdapterEnabled(string adapterName, bool enabled)
     {
         RunNetsh($"interface set interface \"{adapterName}\" admin={(enabled ? "enable" : "disable")}");

@@ -8,6 +8,12 @@ public class ConnectionProfile
     public string DisplayName { get; set; } = "";
     public ConnectionType Type { get; set; }
     public string AdapterName { get; set; } = "";
+    // WiFi 전용: 접속 SSID. 비어 있으면 해당 어댑터의 모든 SSID에 적용(이전 버전 호환)
+    public string Ssid { get; set; } = "";
+
+    public bool Matches(string adapterName, string currentSsid)
+        => AdapterName == adapterName
+           && (Type != ConnectionType.WiFi || string.IsNullOrEmpty(Ssid) || Ssid == currentSsid);
     // 0 = unlimited
     public long MonthlyLimitMB { get; set; } = 10240;
     public bool IsEnabled { get; set; } = true;

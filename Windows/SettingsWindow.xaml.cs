@@ -16,6 +16,8 @@ public class ProfileViewModel : INotifyPropertyChanged
     public string Id { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string AdapterName { get; set; } = "";
+    public string Ssid { get; set; } = "";
+    public string AdapterDisplay => string.IsNullOrEmpty(Ssid) ? AdapterName : $"{AdapterName} · {Ssid}";
     public ConnectionType Type { get; set; }
     public Dictionary<string, long> MonthlyUsageBytes { get; set; } = new();
     public Dictionary<string, long> PastUsageMBByMonth { get; set; } = new();
@@ -78,6 +80,7 @@ public partial class SettingsWindow : Window
             Id = p.Id,
             DisplayName = p.DisplayName,
             AdapterName = p.AdapterName,
+            Ssid = p.Ssid,
             Type = p.Type,
             Priority = p.Priority,
             LimitGB = p.IsUnlimited ? 10 : p.MonthlyLimitMB / 1024.0,
@@ -138,6 +141,7 @@ public partial class SettingsWindow : Window
 
         var items = filtered.Select(i =>
         {
+            var ssid = _adapterTabIsWifi && connectedNames.Contains(i.Name) ? WifiSsidService.GetSsid(i.Name) : "";
             _data.Settings.AdapterLastUsed.TryGetValue(i.Name, out var lastUsed);
             return new AdapterManageItem
             {
@@ -145,7 +149,9 @@ public partial class SettingsWindow : Window
                 Description = i.Description,
                 IsHidden = _data.Settings.HiddenAdapters.Contains(i.Name),
                 IsConnected = connectedNames.Contains(i.Name),
-                LastUsedDate = lastUsed
+                LastUsedDate = lastUsed,
+                CurrentSsid = ssid,
+                RegisteredName = FindRegistered(i.Name, ssid, _adapterTabIsWifi)?.DisplayName
             };
         })
         .OrderBy(a => a.SortOrder)
@@ -154,6 +160,15 @@ public partial class SettingsWindow : Window
         .ToList();
 
         AdapterManageList.ItemsSource = items;
+    }
+
+    // 와이파이는 (어댑터, SSID) 조합으로 등록 여부 판단. SSID 미지정 프로필은 해당 어댑터 전체에 해당
+    private ProfileViewModel? FindRegistered(string adapterName, string ssid, bool isWifi)
+    {
+        var sameAdapter = _profileVMs.Where(v => v.AdapterName == adapterName).ToList();
+        if (!isWifi) return sameAdapter.FirstOrDefault();
+        return sameAdapter.FirstOrDefault(v => !string.IsNullOrEmpty(v.Ssid) && v.Ssid == ssid)
+               ?? sameAdapter.FirstOrDefault(v => string.IsNullOrEmpty(v.Ssid));
     }
 
     private static HashSet<string> GetConnectedAdapterNames()
@@ -185,25 +200,38 @@ public partial class SettingsWindow : Window
     {
         if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string adapterName) return;
 
-        // 이미 프로필이 있는지 확인
-        if (_profileVMs.Any(v => v.AdapterName == adapterName))
-        {
-            MessageBox.Show($"'{adapterName}' 어댑터는 이미 프로필이 있습니다.", "알림");
-            return;
-        }
-
         // 어댑터 타입 판단
         var iface = NetworkInterface.GetAllNetworkInterfaces()
             .FirstOrDefault(i => i.Name == adapterName);
         var connType = iface?.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
             ? ConnectionType.WiFi : ConnectionType.USB;
 
+        var ssid = "";
+        if (connType == ConnectionType.WiFi)
+        {
+            ssid = WifiSsidService.GetSsid(adapterName);
+            if (string.IsNullOrEmpty(ssid))
+            {
+                MessageBox.Show("현재 접속 중인 WiFi(SSID)를 확인할 수 없습니다.\nWiFi에 연결한 후 다시 시도하세요.", "알림");
+                return;
+            }
+        }
+
+        // 이미 프로필이 있는지 확인
+        var existing = FindRegistered(adapterName, ssid, connType == ConnectionType.WiFi);
+        if (existing != null)
+        {
+            MessageBox.Show($"이미 '{existing.DisplayName}' 프로필이 있습니다.", "알림");
+            return;
+        }
+
         int nextPriority = _profileVMs.Count > 0 ? _profileVMs.Max(v => v.Priority) + 1 : 1;
         var vm = new ProfileViewModel
         {
             Id = Guid.NewGuid().ToString(),
-            DisplayName = adapterName,
+            DisplayName = string.IsNullOrEmpty(ssid) ? adapterName : ssid,
             AdapterName = adapterName,
+            Ssid = ssid,
             Type = connType,
             Priority = nextPriority,
             LimitGB = 10,
@@ -213,8 +241,9 @@ public partial class SettingsWindow : Window
         _profileVMs.Add(vm);
         ProfileList.ItemsSource = null;
         ProfileList.ItemsSource = _profileVMs;
+        RefreshAdapterManageList();
 
-        MessageBox.Show($"'{adapterName}' 프로필이 추가됐습니다.\n저장 버튼을 눌러 적용하세요.", "프로필 추가");
+        MessageBox.Show($"'{(string.IsNullOrEmpty(ssid) ? adapterName : ssid)}' 프로필이 추가됐습니다.\n저장 버튼을 눌러 적용하세요.", "프로필 추가");
     }
 
     private void DeleteProfile_Click(object sender, RoutedEventArgs e)
@@ -231,6 +260,7 @@ public partial class SettingsWindow : Window
                 _profileVMs.Remove(target);
                 ProfileList.ItemsSource = null;
                 ProfileList.ItemsSource = _profileVMs;
+                RefreshAdapterManageList();
             }
         }
     }
@@ -246,6 +276,7 @@ public partial class SettingsWindow : Window
             _profileVMs.Clear();
             ProfileList.ItemsSource = null;
             ProfileList.ItemsSource = _profileVMs;
+            RefreshAdapterManageList();
         }
     }
 
@@ -266,6 +297,7 @@ public partial class SettingsWindow : Window
                 : new ConnectionProfile { Id = vm.Id };
             profile.DisplayName = vm.DisplayName;
             profile.AdapterName = vm.AdapterName;
+            profile.Ssid = vm.Ssid;
             profile.Type = vm.Type;
             profile.Priority = vm.Priority;
             profile.MonthlyLimitMB = vm.IsUnlimited ? 0 : (long)(vm.LimitGB * 1024);
@@ -319,6 +351,14 @@ public class AdapterManageItem
     public bool IsHidden { get; set; }
     public bool IsConnected { get; set; }
     public string? LastUsedDate { get; set; }
+    public string? RegisteredName { get; set; }
+    public string CurrentSsid { get; set; } = "";
+    public string NameWithSsid => string.IsNullOrEmpty(CurrentSsid) ? Name : $"{Name} · {CurrentSsid}";
+
+    public bool IsRegistered => RegisteredName != null;
+    public string RegisteredText => $"[{RegisteredName}] 등록됨";
+    public System.Windows.Visibility CreateBtnVisibility => IsRegistered ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+    public System.Windows.Visibility RegisteredVisibility => IsRegistered ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 
     public string StatusLabel
     {

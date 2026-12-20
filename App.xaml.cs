@@ -128,7 +128,7 @@ public partial class App : Application
         Dispatcher.Invoke(() =>
         {
             profile.IsBlocked = true;
-            ConnectionWatcherService.SetAdapterEnabled(profile.AdapterName, false);
+            ConnectionWatcherService.BlockProfile(profile);
             _storage.Save(_data);
             _dashboard?.RefreshUI();
 

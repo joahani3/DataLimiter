@@ -95,7 +95,9 @@ public partial class MainWindow : Window
         var pct = Math.Min(100, profile.GetUsagePercent());
         var speedBytes = _monitor.GetCurrentSpeedBytes(profile.AdapterName);
         var connectedAdapters = GetConnectedAdapterNames();
-        var isConnected = connectedAdapters.Contains(profile.AdapterName) && !profile.IsBlocked;
+        var isConnected = connectedAdapters.Contains(profile.AdapterName) && !profile.IsBlocked
+            && (profile.Type != ConnectionType.WiFi || string.IsNullOrEmpty(profile.Ssid)
+                || WifiSsidService.GetSsid(profile.AdapterName) == profile.Ssid);
 
         var barColor = pct >= 100 ? "#EF4444" : pct >= 90 ? "#F59E0B" : pct >= 80 ? "#F97316" : "#6D28D9";
         var typeColor = profile.Type == ConnectionType.WiFi ? "#1D4ED8" : "#065F46";
@@ -310,7 +312,7 @@ public partial class MainWindow : Window
         // Row 1: Adapter name
         var adapterLabel = new TextBlock
         {
-            Text = profile.AdapterName,
+            Text = string.IsNullOrEmpty(profile.Ssid) ? profile.AdapterName : $"{profile.AdapterName} · {profile.Ssid}",
             Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7070A0")),
             FontSize = 11, Margin = new Thickness(0, 6, 0, 10)
         };
@@ -512,7 +514,7 @@ public partial class MainWindow : Window
             if (result == MessageBoxResult.Yes)
             {
                 profile.IsBlocked = false;
-                ConnectionWatcherService.SetAdapterEnabled(profile.AdapterName, true);
+                ConnectionWatcherService.UnblockProfile(profile);
                 var key = DateTime.Now.ToString("yyyy-MM");
                 profile.MonthlyUsageBytes[key] = 0;
                 _storage.Save(_data);

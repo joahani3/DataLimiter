@@ -82,8 +82,14 @@ public class NetworkMonitorService : IDisposable
                     {
                         _data.Settings.AdapterLastUsed[iface.Name] = DateTime.Now.ToString("yyyy-MM-dd");
 
-                        var profile = _data.Profiles.FirstOrDefault(
-                            p => p.AdapterName == iface.Name && p.IsEnabled && !p.IsBlocked);
+                        var ssid = iface.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
+                            ? WifiSsidService.GetSsid(iface.Name) : "";
+                        // SSID가 정확히 일치하는 프로필 우선, 없으면 SSID 미지정 프로필
+                        var candidates = _data.Profiles
+                            .Where(p => p.IsEnabled && !p.IsBlocked && p.Matches(iface.Name, ssid))
+                            .ToList();
+                        var profile = candidates.FirstOrDefault(p => !string.IsNullOrEmpty(p.Ssid))
+                                      ?? candidates.FirstOrDefault();
                         if (profile != null)
                         {
                             var prevPct = (int)profile.GetUsagePercent();
@@ -110,7 +116,10 @@ public class NetworkMonitorService : IDisposable
     {
         // 새 달 시작 시 차단 해제
         foreach (var profile in _data.Profiles)
+        {
+            if (profile.IsBlocked) ConnectionWatcherService.UnblockProfile(profile);
             profile.IsBlocked = false;
+        }
 
         _storage.Save(_data);
         MonthChanged?.Invoke();

@@ -99,7 +99,7 @@
 
                                         <StackPanel Grid.Row="1" Margin="0,8,0,0">
                                             <TextBlock Text="어댑터" Foreground="#475569" FontSize="11"/>
-                                            <TextBlock Text="{Binding AdapterName}" Foreground="#64748B"
+                                            <TextBlock Text="{Binding AdapterDisplay}" Foreground="#64748B"
                                                        FontSize="12" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
 
@@ -224,7 +224,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Name}" Foreground="#E2E8F0" FontSize="12"/>
+                                                        <TextBlock Text="{Binding NameWithSsid}" Foreground="#E2E8F0" FontSize="12"/>
                                                         <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusColor}"
                                                                    FontSize="10" Margin="8,1,0,0" VerticalAlignment="Center"/>
                                                     </StackPanel>
@@ -233,7 +233,11 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                     <!-- 프로필 만들기 -->
+                                                    <TextBlock Text="{Binding RegisteredText}" Foreground="#4ADE80" FontSize="11"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0"
+                                                               Visibility="{Binding RegisteredVisibility}"/>
                                                     <Button Content="프로필만들기"
+                                                            Visibility="{Binding CreateBtnVisibility}"
                                                             Tag="{Binding Name}"
                                                             Click="CreateProfileFromAdapter_Click"
                                                             Background="#1E3A5F" Foreground="#60A5FA"
