@@ -17,6 +17,10 @@ public class ProfileViewModel : INotifyPropertyChanged
     public string DisplayName { get; set; } = "";
     public string AdapterName { get; set; } = "";
     public string Ssid { get; set; } = "";
+    public bool BlockWindowsUpdate { get; set; }
+    public bool BlockOfficeUpdate { get; set; }
+    public System.Windows.Visibility UpdateOptionVisibility =>
+        Type == ConnectionType.WiFi ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     public string AdapterDisplay => string.IsNullOrEmpty(Ssid) ? AdapterName : $"{AdapterName} · {Ssid}";
     public ConnectionType Type { get; set; }
     public Dictionary<string, long> MonthlyUsageBytes { get; set; } = new();
@@ -81,6 +85,8 @@ public partial class SettingsWindow : Window
             DisplayName = p.DisplayName,
             AdapterName = p.AdapterName,
             Ssid = p.Ssid,
+            BlockWindowsUpdate = p.BlockWindowsUpdate,
+            BlockOfficeUpdate = p.BlockOfficeUpdate,
             Type = p.Type,
             Priority = p.Priority,
             LimitGB = p.IsUnlimited ? 10 : p.MonthlyLimitMB / 1024.0,
@@ -297,6 +303,8 @@ public partial class SettingsWindow : Window
             profile.DisplayName = vm.DisplayName;
             profile.AdapterName = vm.AdapterName;
             profile.Ssid = vm.Ssid;
+            profile.BlockWindowsUpdate = vm.BlockWindowsUpdate;
+            profile.BlockOfficeUpdate = vm.BlockOfficeUpdate;
             profile.Type = vm.Type;
             profile.Priority = vm.Priority;
             profile.MonthlyLimitMB = vm.IsUnlimited ? 0 : (long)(vm.LimitGB * 1024);

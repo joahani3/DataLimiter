@@ -11,6 +11,7 @@ public class NetworkMonitorService : IDisposable
     private readonly System.Timers.Timer _timer;
     private readonly Dictionary<string, long> _lastBytes = new();
     private readonly Dictionary<string, long> _currentSpeed = new();
+    private int _policyTick;
     private DateTime _lastSave = DateTime.Now;
     private string _currentMonth = DateTime.Now.ToString("yyyy-MM");
 
@@ -33,7 +34,11 @@ public class NetworkMonitorService : IDisposable
         _timer.Start();
     }
 
-    public void Stop() => _timer.Stop();
+    public void Stop()
+    {
+        _timer.Stop();
+        UpdatePolicyService.ClearAll();
+    }
 
     // SSID 도입 이전에 만든 WiFi 프로필(Ssid 비어 있음)을 현재 접속 SSID에 연결
     private void MigrateLegacyWifiProfiles()
@@ -72,6 +77,8 @@ public class NetworkMonitorService : IDisposable
 
     private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
+        if (++_policyTick % 5 == 0) UpdatePolicyService.Evaluate(_data);
+
         // 월 변경 감지
         var nowMonth = DateTime.Now.ToString("yyyy-MM");
         if (nowMonth != _currentMonth)
@@ -159,5 +166,6 @@ public class NetworkMonitorService : IDisposable
     public void Dispose()
     {
         _timer.Dispose();
+        UpdatePolicyService.ClearAll();
     }
 }

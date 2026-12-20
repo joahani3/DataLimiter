@@ -11,6 +11,10 @@ public class ConnectionProfile
     // WiFi 전용: 접속 SSID. 비어 있으면(이전 버전 데이터) 시작 시 현재 접속 SSID로 자동 지정됨
     public string Ssid { get; set; } = "";
 
+    // 이 SSID에 접속 중일 때 업데이트 자동 다운로드 차단
+    public bool BlockWindowsUpdate { get; set; }
+    public bool BlockOfficeUpdate { get; set; }
+
     public bool Matches(string adapterName, string currentSsid)
         => AdapterName == adapterName
            && (Type != ConnectionType.WiFi || (!string.IsNullOrEmpty(Ssid) && Ssid == currentSsid));

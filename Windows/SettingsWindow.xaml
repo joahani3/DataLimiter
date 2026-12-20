@@ -84,6 +84,7 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
                                         <StackPanel Grid.Row="0" Orientation="Horizontal">
@@ -146,7 +147,19 @@
                                                        FontSize="11" VerticalAlignment="Center"/>
                                         </Grid>
 
-                                        <Button Grid.Column="1" Grid.RowSpan="3"
+                                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0"
+                                                    Visibility="{Binding UpdateOptionVisibility}">
+                                            <CheckBox IsChecked="{Binding BlockWindowsUpdate}"
+                                                      Content="Windows Update 차단" Foreground="#94A3B8" FontSize="12"
+                                                      VerticalAlignment="Center" Margin="0,0,16,0"
+                                                      ToolTip="이 SSID에 접속 중일 때 Windows 자동 업데이트 다운로드 차단"/>
+                                            <CheckBox IsChecked="{Binding BlockOfficeUpdate}"
+                                                      Content="Office 업데이트 차단" Foreground="#94A3B8" FontSize="12"
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="이 SSID에 접속 중일 때 Office 자동 업데이트 차단"/>
+                                        </StackPanel>
+
+                                        <Button Grid.Column="1" Grid.RowSpan="4"
                                                 Content="삭제"
                                                 Tag="{Binding Id}"
                                                 Click="DeleteProfile_Click"
