@@ -556,7 +556,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(
                 $"'{profile.Ssid}' 연결에 실패했습니다.\n\n{msg}\n\n" +
-                "※ Windows에 이 SSID의 WiFi 프로필(비밀번호 저장)이 있어야 합니다.",
+                "※ 해당 WiFi가 신호 범위 안에 있어야 하고, Windows에 이 SSID의 WiFi 프로필(비밀번호 저장)이 있어야 합니다.",
                 "WiFi 연결", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RefreshUI();

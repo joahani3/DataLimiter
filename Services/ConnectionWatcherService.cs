@@ -187,6 +187,11 @@ public class ConnectionWatcherService : IDisposable
     {
         try
         {
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            System.Text.Encoding enc;
+            try { enc = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage); }
+            catch { enc = System.Text.Encoding.UTF8; }
+
             using var p = new Process();
             p.StartInfo = new ProcessStartInfo("netsh",
                 $"wlan connect name=\"{ssid}\" ssid=\"{ssid}\" interface=\"{adapterName}\"")
@@ -194,7 +199,9 @@ public class ConnectionWatcherService : IDisposable
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = enc,
+                StandardErrorEncoding = enc
             };
             p.Start();
             var output = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
