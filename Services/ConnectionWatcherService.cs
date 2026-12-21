@@ -187,26 +187,9 @@ public class ConnectionWatcherService : IDisposable
     {
         try
         {
-            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-            System.Text.Encoding enc;
-            try { enc = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage); }
-            catch { enc = System.Text.Encoding.UTF8; }
-
-            using var p = new Process();
-            p.StartInfo = new ProcessStartInfo("netsh",
-                $"wlan connect name=\"{ssid}\" ssid=\"{ssid}\" interface=\"{adapterName}\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = enc,
-                StandardErrorEncoding = enc
-            };
-            p.Start();
-            var output = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
-            p.WaitForExit(10000);
-            return (p.ExitCode == 0, output);
+            var (code, output) = WifiSsidService.RunNetshUtf8(
+                $"wlan connect name=\"{ssid}\" ssid=\"{ssid}\" interface=\"{adapterName}\"");
+            return (code == 0, output);
         }
         catch (Exception ex) { return (false, ex.Message); }
     }

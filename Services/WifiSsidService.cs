@@ -28,27 +28,29 @@ public static class WifiSsidService
         }
     }
 
+    /// <summary>cmd로 chcp 65001을 먼저 적용해 로캘과 무관하게 UTF-8로 netsh 출력을 읽는다.</summary>
+    public static (int exitCode, string output) RunNetshUtf8(string netshArgs)
+    {
+        using var p = new Process();
+        p.StartInfo = new ProcessStartInfo("cmd.exe", $"/c chcp 65001 >nul & netsh {netshArgs} 2>&1")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        p.Start();
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit(10000);
+        return (p.ExitCode, output.Trim());
+    }
+
     private static Dictionary<string, string> Query()
     {
         var result = new Dictionary<string, string>();
         try
         {
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            Encoding enc;
-            try { enc = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage); }
-            catch { enc = Encoding.UTF8; }
-
-            using var p = new Process();
-            p.StartInfo = new ProcessStartInfo("netsh", "wlan show interfaces")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                StandardOutputEncoding = enc
-            };
-            p.Start();
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(3000);
+            var (_, output) = RunNetshUtf8("wlan show interfaces");
 
             // 인터페이스 블록은 빈 줄로 구분. 블록의 첫 "키 : 값" 줄이 어댑터 이름(로케일 무관).
             string? name = null;
