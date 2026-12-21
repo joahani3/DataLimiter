@@ -43,8 +43,66 @@ public partial class MainWindow : Window
         RefreshUI();
     }
 
+    private readonly Dictionary<string, DateTime> _lastTraffic = new();
+
+    // 최근 10초 내 송수신이 있었던 연결만 타일로 표시: "연결 - 데이터량"
+    private void UpdateActiveTiles()
+    {
+        var now = DateTime.Now;
+        var ssids = WifiSsidService.GetAll();
+        var active = new List<(ConnectionProfile p, long speed)>();
+
+        foreach (var p in _data.Profiles.OrderBy(p => p.Priority))
+        {
+            if (p.IsBlocked) continue;
+            var ssid = p.Type == ConnectionType.WiFi && ssids.TryGetValue(p.AdapterName, out var s) ? s : "";
+            if (!p.Matches(p.AdapterName, ssid)) continue;
+
+            var speed = _monitor.GetCurrentSpeedBytes(p.AdapterName);
+            if (speed > 0) _lastTraffic[p.Id] = now;
+            if (_lastTraffic.TryGetValue(p.Id, out var t) && (now - t).TotalSeconds <= 10)
+                active.Add((p, speed));
+        }
+
+        ActiveTilesPanel.Children.Clear();
+        ActiveTilesBar.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (p, speed) in active)
+        {
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock
+            {
+                Text = $"{p.DisplayName} - {p.GetUsageText()}",
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0")),
+                FontSize = 12, FontWeight = FontWeights.SemiBold
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = FormatSpeed(speed),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A78BFA")),
+                FontSize = 10
+            });
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Ellipse
+            {
+                Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#10B981"))
+            });
+            row.Children.Add(text);
+            ActiveTilesPanel.Children.Add(new Border
+            {
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2A2050")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7C3AED")),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 8),
+                Child = row
+            });
+        }
+    }
+
     public void RefreshUI()
     {
+        UpdateActiveTiles();
         RebuildCards();
         UpdateStatusBar();
         LastUpdateText.Text = $"마지막 업데이트: {DateTime.Now:HH:mm:ss}";
@@ -134,6 +192,20 @@ public partial class MainWindow : Window
         };
         menuEdit.Click += ProfileEdit_Click;
         menu.Items.Add(menuEdit);
+
+        if (profile.Type == ConnectionType.WiFi && !string.IsNullOrEmpty(profile.Ssid))
+        {
+            var menuConnect = new MenuItem
+            {
+                Header = "📶  WiFi 연결", Tag = profile.Id,
+                IsEnabled = !isConnected,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                    isConnected ? "#4A4A70" : "#E2E8F0")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1A1A2E"))
+            };
+            menuConnect.Click += WifiConnect_Click;
+            menu.Items.Add(menuConnect);
+        }
 
         // 우선순위 이동 — 메뉴 안에서 처리
         var sortedProfilesForMenu = _data.Profiles.OrderBy(p => p.Priority).ToList();
@@ -466,9 +538,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void WifiConnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement el || el.Tag is not string id) return;
+        var profile = _data.Profiles.FirstOrDefault(p => p.Id == id);
+        if (profile == null) return;
+
+        if (profile.IsBlocked)
+        {
+            MessageBox.Show($"'{profile.Ssid}'는 한도 초과로 차단된 상태입니다.\n차단 해제 후 연결하세요.", "WiFi 연결");
+            return;
+        }
+
+        ActiveConnectionText.Text = $"{profile.Ssid} 연결 중...";
+        var (ok, msg) = await Task.Run(() => ConnectionWatcherService.ConnectWifi(profile.AdapterName, profile.Ssid));
+        if (!ok)
+        {
+            MessageBox.Show(
+                $"'{profile.Ssid}' 연결에 실패했습니다.\n\n{msg}\n\n" +
+                "※ Windows에 이 SSID의 WiFi 프로필(비밀번호 저장)이 있어야 합니다.",
+                "WiFi 연결", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        RefreshUI();
+    }
+
     private void PriorityUp_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string id)
+        if (sender is FrameworkElement el && el.Tag is string id)
         {
             EnsureUniquePriorities();
             var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
@@ -476,13 +572,14 @@ public partial class MainWindow : Window
             if (idx <= 0) return;
             (sorted[idx].Priority, sorted[idx - 1].Priority) = (sorted[idx - 1].Priority, sorted[idx].Priority);
             _storage.Save(_data);
+            ((App)System.Windows.Application.Current).ApplyRouting();
             RefreshUI();
         }
     }
 
     private void PriorityDown_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string id)
+        if (sender is FrameworkElement el && el.Tag is string id)
         {
             EnsureUniquePriorities();
             var sorted = _data.Profiles.OrderBy(p => p.Priority).ToList();
@@ -490,6 +587,7 @@ public partial class MainWindow : Window
             if (idx < 0 || idx >= sorted.Count - 1) return;
             (sorted[idx].Priority, sorted[idx + 1].Priority) = (sorted[idx + 1].Priority, sorted[idx].Priority);
             _storage.Save(_data);
+            ((App)System.Windows.Application.Current).ApplyRouting();
             RefreshUI();
         }
     }

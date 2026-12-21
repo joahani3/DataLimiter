@@ -182,6 +182,28 @@ public class ConnectionWatcherService : IDisposable
         RunNetsh($"interface set interface \"{adapterName}\" admin={(enabled ? "enable" : "disable")}");
     }
 
+    // 저장된 WLAN 프로필(이름 = SSID)로 해당 SSID에 접속 요청
+    public static (bool ok, string message) ConnectWifi(string adapterName, string ssid)
+    {
+        try
+        {
+            using var p = new Process();
+            p.StartInfo = new ProcessStartInfo("netsh",
+                $"wlan connect name=\"{ssid}\" ssid=\"{ssid}\" interface=\"{adapterName}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            p.Start();
+            var output = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
+            p.WaitForExit(10000);
+            return (p.ExitCode == 0, output);
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
     private static void RunNetsh(string args)
     {
         try

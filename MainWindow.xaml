@@ -11,6 +11,7 @@
                 <RowDefinition Height="52"/>
                 <RowDefinition Height="38"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="52"/>
             </Grid.RowDefinitions>
@@ -209,7 +210,13 @@
             </Border>
 
             <!-- Profile cards -->
-            <ScrollViewer x:Name="DashboardView" Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <!-- 데이터 송수신 중인 연결 타일 -->
+            <Border x:Name="ActiveTilesBar" Grid.Row="3" Background="#1A1A32" Padding="20,10,20,2"
+                    Visibility="Collapsed">
+                <WrapPanel x:Name="ActiveTilesPanel"/>
+            </Border>
+
+            <ScrollViewer x:Name="DashboardView" Grid.Row="4" VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="ProfilesPanel" Margin="20,16,20,16">
                     <Border x:Name="EmptyState" Background="#252542" CornerRadius="10"
                             Padding="40" Visibility="Visible">
@@ -226,13 +233,13 @@
             </ScrollViewer>
 
             <!-- Stats panel (월별 통계) -->
-            <ScrollViewer x:Name="StatsView" Grid.Row="3" Visibility="Collapsed"
+            <ScrollViewer x:Name="StatsView" Grid.Row="4" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="StatsPanel" Margin="20,16,20,16"/>
             </ScrollViewer>
 
             <!-- Bottom bar -->
-            <Border Grid.Row="4" Background="#16162A" CornerRadius="0,0,12,12">
+            <Border Grid.Row="5" Background="#16162A" CornerRadius="0,0,12,12">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="LastUpdateText" Text=""
                                Foreground="#6868A0" FontSize="11" VerticalAlignment="Center"/>
