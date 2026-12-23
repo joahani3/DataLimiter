@@ -50,11 +50,11 @@ public partial class MainWindow : Window
     {
         var now = DateTime.Now;
         var ssids = WifiSsidService.GetAll();
+        var connected = GetConnectedAdapterNames();
         var active = new List<(ConnectionProfile p, long speed)>();
-
         foreach (var p in _data.Profiles.OrderBy(p => p.Priority))
         {
-            if (p.IsBlocked) continue;
+            if (p.IsBlocked || !connected.Contains(p.AdapterName)) continue;
             var ssid = p.Type == ConnectionType.WiFi && ssids.TryGetValue(p.AdapterName, out var s) ? s : "";
             if (!p.Matches(p.AdapterName, ssid)) continue;
 

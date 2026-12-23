@@ -87,9 +87,11 @@ public class NetworkMonitorService : IDisposable
             OnMonthChanged();
         }
 
+        var upNames = new HashSet<string>();
         foreach (var iface in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (iface.OperationalStatus != OperationalStatus.Up) continue;
+            upNames.Add(iface.Name);
             try
             {
                 var stats = iface.GetIPv4Statistics();
@@ -122,6 +124,13 @@ public class NetworkMonitorService : IDisposable
             }
             catch { }
         }
+
+        // 연결이 끊기거나 사라진 어댑터: 속도 0으로 초기화하고 기준 바이트 폐기
+        // (재연결 시 카운터가 리셋되어 큰 값이 한꺼번에 집계되는 것도 방지)
+        foreach (var name in _currentSpeed.Keys.Where(n => !upNames.Contains(n)).ToList())
+            _currentSpeed[name] = 0;
+        foreach (var name in _lastBytes.Keys.Where(n => !upNames.Contains(n)).ToList())
+            _lastBytes.Remove(name);
 
         if ((DateTime.Now - _lastSave).TotalSeconds >= 30)
         {
